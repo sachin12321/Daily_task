@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2563eb">
+<title>Daily Task Manager</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;padding:24px}.app{max-width:850px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+h1{font-size:28px;margin:0}.muted{color:#687386;font-size:13px}
+button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:10px 14px}
+.primary{background:#2563eb;color:white;font-weight:650}.soft{background:#e9eef9;color:#26344d}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+.card{background:white;border:1px solid #e3e8f1;border-radius:14px;padding:16px;box-shadow:0 3px 12px #182c4b08}
+.stat strong{display:block;font-size:27px;margin-top:4px}
+.progress{height:9px;background:#e9edf5;border-radius:20px;overflow:hidden;margin:12px 0 6px}.bar{height:100%;background:#16a36a;width:0}
+.actions,.filters,.formgrid{display:flex;gap:8px;flex-wrap:wrap}.actions{margin:16px 0}
+.filters{margin:16px 0}.filter.active{background:#dce8ff;color:#174ea6;font-weight:700}
+input,select{border:1px solid #dce2ec;border-radius:9px;padding:11px;background:white;color:#172033;min-width:0}
+#search{flex:1}.form{margin:14px 0}.formgrid>*{flex:1}.form label{display:block;font-size:13px;font-weight:650;flex:1 1 180px}.form label input,.form label select{display:block;width:100%;margin-top:5px}
+.task{display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #e3e8f1;border-radius:12px;background:white;margin:8px 0}
+.task input{margin-top:3px;width:18px;height:18px;accent-color:#2563eb}.taskmain{flex:1;min-width:0}.task.done .taskname{text-decoration:line-through;color:#8992a1}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.tag{font-size:11px;background:#f0f3f8;padding:4px 8px;border-radius:20px;color:#4b5870}
+.taskbuttons{display:flex;gap:4px}.taskbuttons button{padding:5px 8px;background:#f4f6fa;color:#536078}
+.empty{text-align:center;padding:28px;color:#687386}.hidden{display:none!important}
+footer{margin-top:18px}
+@media(max-width:520px){body{padding:16px}.stats{gap:7px}.card{padding:12px}.stat strong{font-size:23px}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header><div><h1>My Daily Tasks ✦</h1><div class="muted" id="today"></div></div><span class="muted">● Saved on this device</span></header>
+<section class="stats">
+<div class="card stat"><span class="muted">Total tasks</span><strong id="total">0</strong></div>
+<div class="card stat"><span class="muted">Pending</span><strong id="pending">0</strong></div>
+<div class="card stat"><span class="muted">Completed</span><strong id="completed">0</strong></div>
+</section>
+<section class="card"><b>Today's progress</b><b style="float:right" id="percent">0%</b><div class="progress"><div class="bar" id="bar"></div></div><div class="muted" id="progressText">Add your first task to get started.</div></section>
+<div class="actions"><button class="primary" id="add">＋ Add new task</button><button class="soft" id="export">↓ Export backup</button></div>
+<section class="card form hidden" id="form">
+<h3 id="formTitle">Add a task</h3>
+<label style="display:block;font-size:13px;font-weight:650">Task title<input id="title" maxlength="120" placeholder="What do you need to do?" style="width:100%;margin-top:5px"></label>
+<div class="formgrid" style="margin-top:10px">
+<label>Category<select id="category"><option>Personal</option><option>Office</option></select></label>
+<label>Priority<select id="priority"><option>Medium</option><option>High</option><option>Low</option></select></label>
+<label>Due date<input type="date" id="due"></label>
+</div>
+<div class="actions"><button class="primary" id="save">Save task</button><button class="soft" id="cancel">Cancel</button></div>
+</section>
+<nav class="filters">
+<button class="filter active" data-filter="All">All</button><button class="filter" data-filter="Today">Today</button><button class="filter" data-filter="Personal">Personal</button><button class="filter" data-filter="Office">Office</button><button class="filter" data-filter="Completed">Completed</button>
+</nav>
+<div class="actions"><input id="search" placeholder="⌕ Search tasks..."><select id="sort"><option value="date">Due date</option><option value="priority">Priority</option><option value="new">Newest</option></select></div>
+<div style="display:flex;justify-content:space-between"><b id="listTitle">All tasks</b><span class="muted" id="count">0 tasks</span></div>
+<section id="tasks"></section><div class="card empty" id="empty">☀️<br><b>No tasks yet</b><br><span class="muted">Add your first task to get started.</span></div>
+<footer class="card"><b>Backup and restore</b><p class="muted">Your tasks are stored in this browser. Export a backup before clearing browser data or moving to another device.</p><button class="soft" id="backup">Export JSON</button> <button class="soft" id="restore">Import JSON</button><input type="file" id="file" accept=".json,application/json" class="hidden"></footer>
+<p class="muted" id="notice" role="status"></p>
+</main>
+<script>
+(()=> {
+const $=id=>document.getElementById(id),KEY='dailyTaskManager_v1';
+let tasks=[],filter='All',editing=null;
+const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+$('today').textContent=now.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+try{const data=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(data))tasks=data.filter(t=>t&&typeof t.id==='string'&&typeof t.title==='string')}catch(e){$('notice').textContent='Could not read saved tasks.'}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(tasks));$('notice').textContent='Saved on this device.'}catch(e){$('notice').textContent='Could not save. Browser storage may be unavailable.'}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function openForm(t){editing=t?.id||null;$('form').classList.remove('hidden');$('formTitle').textContent=t?'Edit task':'Add a task';$('title').value=t?.title||'';$('category').value=t?.category||'Personal';$('priority').value=t?.priority||'Medium';$('due').value=t?.due||today;$('title').focus()}
+function closeForm(){$('form').classList.add('hidden');editing=null}
+$('add').onclick=()=>openForm();$('cancel').onclick=closeForm;
+$('save').onclick=()=>{let title=$('title').value.trim();if(!title){$('title').focus();return}let old=tasks.find(t=>t.id===editing);let item={id:editing||'task-'+Date.now()+'-'+Math.random().toString(36).slice(2),title,category:$('category').value,priority:$('priority').value,due:$('due').value,done:!!old?.done,created:old?.created||Date.now()};if(editing)tasks=tasks.map(t=>t.id===editing?item:t);else tasks.unshift(item);persist();closeForm();render()};
+$('title').onkeydown=e=>{if(e.key==='Enter')$('save').click()};
+function render(){
+let done=tasks.filter(t=>t.done).length,pending=tasks.length-done,pct=tasks.length?Math.round(done/tasks.length*100):0;
+$('total').textContent=tasks.length;$('pending').textContent=pending;$('completed').textContent=done;$('percent').textContent=pct+'%';$('bar').style.width=pct+'%';$('progressText').textContent=tasks.length?`${done} of ${tasks.length} tasks completed`:'Add your first task to get started.';
+let list=tasks.filter(t=>filter==='All'||filter==='Today'?!t.done&&t.due===today||filter==='All':filter==='Personal'?!t.done&&t.category==='Personal':filter==='Office'?!t.done&&t.category==='Office':t.done);
+let q=$('search').value.trim().toLowerCase();if(q)list=list.filter(t=>t.title.toLowerCase().includes(q));
+if($('sort').value==='date')list.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+if($('sort').value==='priority'){let r={High:0,Medium:1,Low:2};list.sort((a,b)=>r[a.priority]-r[b.priority])}
+if($('sort').value==='new')list.sort((a,b)=>b.created-a.created);
+$('listTitle').textContent=filter==='All'?'All tasks':filter+' tasks';$('count').textContent=list.length+' tasks';$('empty').classList.toggle('hidden',!!list.length);
+$('tasks').innerHTML=list.map(t=>`<article class="task ${t.done?'done':''}"><input type="checkbox" data-action="toggle" data-id="${esc(t.id)}" ${t.done?'checked':''} aria-label="Complete task"><div class="taskmain"><div class="taskname"><b>${esc(t.title)}</b></div><div class="tags"><span class="tag">${esc(t.category)}</span><span class="tag">${esc(t.priority)} priority</span><span class="tag">${t.due?esc(t.due):'No date'}</span>${!t.done&&t.due&&t.due<today?'<span class="tag">Overdue</span>':''}</div></div><div class="taskbuttons"><button data-action="edit" data-id="${esc(t.id)}" aria-label="Edit">✎</button><button data-action="delete" data-id="${esc(t.id)}" aria-label="Delete">🗑</button></div></article>`).join('');
+document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));
+}
+document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});
+$('tasks').onclick=e=>{let b=e.target.closest('[data-action]');if(!b)return;let t=tasks.find(x=>x.id===b.dataset.id);if(!t)return;if(b.dataset.action==='edit')openForm(t);if(b.dataset.action==='delete'&&confirm('Delete this task?')){tasks=tasks.filter(x=>x.id!==t.id);persist();render()}};
+$('tasks').onchange=e=>{if(e.target.dataset.action==='toggle'){let t=tasks.find(x=>x.id===e.target.dataset.id);if(t){t.done=e.target.checked;persist();render()}}};
+$('search').oninput=render;$('sort').onchange=render;
+function download(){let blob=new Blob([JSON.stringify(tasks,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='daily-tasks-backup.json';a.click();URL.revokeObjectURL(url)}
+$('export').onclick=$('backup').onclick=download;$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!Array.isArray(data)||!data.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'))throw Error();if(confirm(`Import ${data.length} tasks? This replaces your current tasks.`)){tasks=data;persist();render()}}catch(err){$('notice').textContent='Invalid backup file.'}e.target.value=''};
+render();
+})();
+</script>
+</body>
+</html>
